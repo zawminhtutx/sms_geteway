@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sms_gateway_protocol/sms_gateway_protocol.dart';
 
+import '../ai_reply_service.dart';
 import '../gateway_service.dart';
 import '../settings_service.dart';
 
@@ -21,9 +22,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _apiKeyCtrl;
   late final TextEditingController _portCtrl;
   late final TextEditingController _webhookCtrl;
+  late final TextEditingController _geminiKeyCtrl;
+  late final TextEditingController _systemPromptCtrl;
   late bool _autoStart;
+  late bool _aiAutoReply;
   bool _saving = false;
   bool _obscureKey = true;
+  bool _obscureGeminiKey = true;
+  bool _testingAi = false;
 
   @override
   void initState() {
@@ -32,7 +38,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _apiKeyCtrl = TextEditingController(text: s.apiKey);
     _portCtrl = TextEditingController(text: s.port.toString());
     _webhookCtrl = TextEditingController(text: s.webhookUrl);
+    _geminiKeyCtrl = TextEditingController(text: s.geminiApiKey);
+    _systemPromptCtrl = TextEditingController(text: s.aiSystemPrompt);
     _autoStart = s.autoStartOnBoot;
+    _aiAutoReply = s.aiAutoReplyEnabled;
   }
 
   @override
@@ -40,6 +49,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _apiKeyCtrl.dispose();
     _portCtrl.dispose();
     _webhookCtrl.dispose();
+    _geminiKeyCtrl.dispose();
+    _systemPromptCtrl.dispose();
     super.dispose();
   }
 
@@ -61,6 +72,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       port: port,
       webhookUrl: _webhookCtrl.text.trim(),
       autoStartOnBoot: _autoStart,
+      geminiApiKey: _geminiKeyCtrl.text.trim(),
+      aiAutoReplyEnabled: _aiAutoReply,
+      aiSystemPrompt: _systemPromptCtrl.text.trim(),
     );
 
     if (portChanged && widget.gateway.serverRunning) {
@@ -73,6 +87,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SnackBar(content: Text('Settings saved.')),
       );
     }
+  }
+
+  Future<void> _testAiReply() async {
+    final key = _geminiKeyCtrl.text.trim();
+    if (key.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a Gemini API Key first.')),
+      );
+      return;
+    }
+    setState(() => _testingAi = true);
+    final ai = AiReplyService(
+      apiKey: key,
+      systemPrompt: _systemPromptCtrl.text.trim(),
+    );
+    final reply = await ai.reply(
+      fromNumber: '+959000000',
+      message: 'Hello, this is a test message.',
+    );
+    if (!mounted) return;
+    setState(() => _testingAi = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(reply != null
+          ? 'AI replied: $reply'
+          : 'Test failed — check API key or internet connection.'),
+      duration: const Duration(seconds: 6),
+    ));
   }
 
   @override
@@ -179,6 +220,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel('Gemini AI Auto-Reply'),
+          Card(
+            child: Column(
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: TextFormField(
+                    controller: _geminiKeyCtrl,
+                    obscureText: _obscureGeminiKey,
+                    decoration: InputDecoration(
+                      labelText: 'Gemini API Key',
+                      hintText: 'AIza...',
+                      border: InputBorder.none,
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscureGeminiKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined),
+                        onPressed: () => setState(
+                            () => _obscureGeminiKey = !_obscureGeminiKey),
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: TextFormField(
+                    controller: _systemPromptCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'System Prompt (optional)',
+                      hintText:
+                          'You are a helpful SMS assistant. Reply concisely...',
+                      border: InputBorder.none,
+                      helperText:
+                          'Customize AI personality. Leave blank for default.',
+                      helperMaxLines: 2,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
+                SwitchListTile(
+                  title: const Text('Auto-reply to incoming SMS'),
+                  subtitle: const Text(
+                      'AI reads each received message and replies automatically.'),
+                  value: _aiAutoReply,
+                  onChanged: (v) => setState(() => _aiAutoReply = v),
+                ),
+                const Divider(height: 1, indent: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: _testingAi
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              : const Icon(Icons.smart_toy_outlined),
+                          label: const Text('Test AI Reply'),
+                          onPressed: _testingAi ? null : _testAiReply,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),

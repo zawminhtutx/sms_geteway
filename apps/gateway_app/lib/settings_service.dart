@@ -18,12 +18,18 @@ class SettingsService extends ChangeNotifier {
   String _webhookUrl = '';
   bool _autoStartOnBoot = false;
   ThemeMode _themeMode = ThemeMode.system;
+  String _geminiApiKey = '';
+  bool _aiAutoReplyEnabled = false;
+  String _aiSystemPrompt = '';
 
   String get apiKey => _apiKey;
   int get port => _port;
   String get webhookUrl => _webhookUrl;
   bool get autoStartOnBoot => _autoStartOnBoot;
   ThemeMode get themeMode => _themeMode;
+  String get geminiApiKey => _geminiApiKey;
+  bool get aiAutoReplyEnabled => _aiAutoReplyEnabled;
+  String get aiSystemPrompt => _aiSystemPrompt;
 
   Future<void> load() async {
     try {
@@ -42,6 +48,9 @@ class SettingsService extends ChangeNotifier {
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         };
+        _geminiApiKey = j['geminiApiKey'] as String? ?? '';
+        _aiAutoReplyEnabled = j['aiAutoReplyEnabled'] as bool? ?? false;
+        _aiSystemPrompt = j['aiSystemPrompt'] as String? ?? '';
       }
     } catch (e) {
       debugPrint('[SettingsService] load error: $e');
@@ -60,6 +69,9 @@ class SettingsService extends ChangeNotifier {
     String? webhookUrl,
     bool? autoStartOnBoot,
     ThemeMode? themeMode,
+    String? geminiApiKey,
+    bool? aiAutoReplyEnabled,
+    String? aiSystemPrompt,
   }) async {
     bool changed = false;
     if (apiKey != null && apiKey != _apiKey) {
@@ -83,6 +95,18 @@ class SettingsService extends ChangeNotifier {
       _themeMode = themeMode;
       changed = true;
     }
+    if (geminiApiKey != null && geminiApiKey != _geminiApiKey) {
+      _geminiApiKey = geminiApiKey;
+      changed = true;
+    }
+    if (aiAutoReplyEnabled != null && aiAutoReplyEnabled != _aiAutoReplyEnabled) {
+      _aiAutoReplyEnabled = aiAutoReplyEnabled;
+      changed = true;
+    }
+    if (aiSystemPrompt != null && aiSystemPrompt != _aiSystemPrompt) {
+      _aiSystemPrompt = aiSystemPrompt;
+      changed = true;
+    }
     if (changed) {
       await _persist();
       notifyListeners();
@@ -103,6 +127,9 @@ class SettingsService extends ChangeNotifier {
           ThemeMode.dark => 'dark',
           _ => 'system',
         },
+        'geminiApiKey': _geminiApiKey,
+        'aiAutoReplyEnabled': _aiAutoReplyEnabled,
+        'aiSystemPrompt': _aiSystemPrompt,
       }));
     } catch (e) {
       debugPrint('[SettingsService] persist error: $e');
