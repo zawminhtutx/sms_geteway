@@ -80,20 +80,31 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
   }
 
   Future<void> requestPermissions() async {
+    await [Permission.notification].request();
+
     final statuses = await [
       Permission.sms,
       Permission.phone,
     ].request();
 
-    _hasSmsPermissions = statuses.values
-        .every((s) => s == PermissionStatus.granted);
+    _hasSmsPermissions =
+        (statuses[Permission.sms] == PermissionStatus.granted) &&
+        (statuses[Permission.phone] == PermissionStatus.granted ||
+         statuses[Permission.phone] == PermissionStatus.limited);
+
+    // Notify immediately so UI navigates to HomeScreen.
+    notifyListeners();
 
     if (_hasSmsPermissions) {
-      await _loadDeviceInfo();
-      await _drainEvents();
-      await startServer();
+      try {
+        await _loadDeviceInfo();
+        await _drainEvents();
+        await startServer();
+      } catch (e) {
+        debugPrint('Post-permission init error: $e');
+      }
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   Future<void> _loadDeviceInfo() async {
@@ -216,6 +227,11 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
   }
 
   Future<List<SmsRecord>> queryLog() => _db.queryAll();
+  Future<List<SmsRecord>> queryFiltered({String? direction, String? status}) =>
+      _db.queryFiltered(direction: direction, status: status);
+  Future<List<SmsRecord>> queryInbox() => _db.queryInbox();
+  Future<int> countUnreadInbox() => _db.countUnreadInbox();
+  Future<void> markAllInboundRead() => _db.markAllInboundRead();
 
   Future<void> requestIgnoreBatteryOptimizations() =>
       _smsApi.requestIgnoreBatteryOptimizations();

@@ -13,6 +13,7 @@ class SmsRecord {
   final String? errorName;
   final int? partCount;
   final int createdAt;
+  final int? readAt;
 
   const SmsRecord({
     required this.id,
@@ -24,7 +25,10 @@ class SmsRecord {
     this.errorName,
     this.partCount,
     required this.createdAt,
+    this.readAt,
   });
+
+  bool get isRead => readAt != null;
 
   factory SmsRecord.fromMap(Map<String, dynamic> m) => SmsRecord(
         id: m['id'] as String,
@@ -36,12 +40,13 @@ class SmsRecord {
         errorName: m['error_name'] as String?,
         partCount: m['part_count'] as int?,
         createdAt: m['created_at'] as int,
+        readAt: m['read_at'] as int?,
       );
 }
 
 class DbService {
   static const _dbName = 'sms_gateway.db';
-  static const _version = 1;
+  static const _version = 2;
   Database? _db;
 
   Future<void> init() async {
@@ -60,9 +65,16 @@ class DbService {
             status TEXT NOT NULL,
             error_name TEXT,
             part_count INTEGER,
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            read_at INTEGER
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+              'ALTER TABLE messages ADD COLUMN read_at INTEGER');
+        }
       },
     );
   }
@@ -136,6 +148,57 @@ class DbService {
       limit: limit,
     );
     return rows.map(SmsRecord.fromMap).toList();
+  }
+
+  Future<List<SmsRecord>> queryFiltered({
+    String? direction,
+    String? status,
+    int limit = 200,
+  }) async {
+    final where = <String>[];
+    final args = <Object>[];
+    if (direction != null) {
+      where.add('direction = ?');
+      args.add(direction);
+    }
+    if (status != null) {
+      where.add('status = ?');
+      args.add(status);
+    }
+    final rows = await _db!.query(
+      'messages',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+    return rows.map(SmsRecord.fromMap).toList();
+  }
+
+  Future<List<SmsRecord>> queryInbox({int limit = 200}) async {
+    final rows = await _db!.query(
+      'messages',
+      where: 'direction = ?',
+      whereArgs: ['inbound'],
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+    return rows.map(SmsRecord.fromMap).toList();
+  }
+
+  Future<int> countUnreadInbox() async {
+    final result = await _db!.rawQuery(
+      "SELECT COUNT(*) AS n FROM messages WHERE direction = 'inbound' AND read_at IS NULL",
+    );
+    return (result.first['n'] as int?) ?? 0;
+  }
+
+  Future<void> markAllInboundRead() async {
+    await _db!.update(
+      'messages',
+      {'read_at': DateTime.now().millisecondsSinceEpoch},
+      where: "direction = 'inbound' AND read_at IS NULL",
+    );
   }
 
   Future<void> close() async {

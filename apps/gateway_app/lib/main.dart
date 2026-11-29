@@ -44,21 +44,32 @@ class _GatewayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SMS Gateway',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
-      home: ListenableBuilder(
-        listenable: service,
-        builder: (context, _) {
-          if (!service.hasSmsPermissions) {
-            return SetupScreen(service: service);
-          }
-          return HomeScreen(service: service, settings: settings);
-        },
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => MaterialApp(
+        title: 'SMS Gateway',
+        debugShowCheckedModeBanner: false,
+        themeMode: settings.themeMode,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+          useMaterial3: true,
+        ),
+        darkTheme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.indigo,
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: ListenableBuilder(
+          listenable: service,
+          builder: (context, _) {
+            if (!service.hasSmsPermissions) {
+              return SetupScreen(service: service);
+            }
+            return HomeScreen(service: service, settings: settings);
+          },
+        ),
       ),
     );
   }
