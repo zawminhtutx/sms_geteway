@@ -4,6 +4,7 @@ import 'package:sms_gateway_protocol/sms_gateway_protocol.dart';
 import '../ai_reply_service.dart';
 import '../gateway_service.dart';
 import '../settings_service.dart';
+export '../ai_reply_service.dart' show AiProvider, AiProviderLabel;
 
 class SettingsScreen extends StatefulWidget {
   final SettingsService settings;
@@ -25,6 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _geminiKeyCtrl;
   late final TextEditingController _systemPromptCtrl;
   late String _aiModel;
+  late AiProvider _aiProvider;
   late bool _autoStart;
   late bool _aiAutoReply;
   bool _saving = false;
@@ -45,6 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _autoStart = s.autoStartOnBoot;
     _aiAutoReply = s.aiAutoReplyEnabled;
     _aiModel = s.aiModel;
+    _aiProvider = s.aiProvider;
   }
 
   @override
@@ -79,6 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       aiAutoReplyEnabled: _aiAutoReply,
       aiSystemPrompt: _systemPromptCtrl.text.trim(),
       aiModel: _aiModel,
+      aiProvider: _aiProvider,
     );
 
     if (portChanged && widget.gateway.serverRunning) {
@@ -103,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     setState(() => _listingModels = true);
     try {
-      final models = await AiReplyService.listModels(key);
+      final models = await AiReplyService.listGeminiModels(key);
       if (!mounted) return;
       // show bottom sheet with model list
       showModalBottomSheet(
@@ -137,6 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     setState(() => _testingAi = true);
     final ai = AiReplyService(
+      provider: _aiProvider,
       apiKey: key,
       model: _aiModel,
       systemPrompt: _systemPromptCtrl.text.trim(),
@@ -270,10 +275,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          _SectionLabel('Gemini AI Auto-Reply'),
+          _SectionLabel('AI Auto-Reply'),
           Card(
             child: Column(
               children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('Provider')),
+                      SegmentedButton<AiProvider>(
+                        segments: AiProvider.values
+                            .map((p) => ButtonSegment(
+                                  value: p,
+                                  label: Text(p.label),
+                                ))
+                            .toList(),
+                        selected: {_aiProvider},
+                        onSelectionChanged: (s) {
+                          setState(() {
+                            _aiProvider = s.first;
+                            _aiModel = s.first == AiProvider.groq
+                                ? AiReplyService.groqDefaultModel
+                                : AiReplyService.geminiDefaultModel;
+                          });
+                        },
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                  child: Text(
+                    _aiProvider == AiProvider.groq
+                        ? 'Get free API key at console.groq.com'
+                        : 'Get API key at aistudio.google.com',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
                 Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -281,8 +327,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _geminiKeyCtrl,
                     obscureText: _obscureGeminiKey,
                     decoration: InputDecoration(
-                      labelText: 'Gemini API Key',
-                      hintText: 'AIza...',
+                      labelText: _aiProvider == AiProvider.groq
+                          ? 'Groq API Key'
+                          : 'Gemini API Key',
+                      hintText: _aiProvider == AiProvider.groq
+                          ? 'gsk_...'
+                          : 'AIza...',
                       border: InputBorder.none,
                       suffixIcon: IconButton(
                         icon: Icon(_obscureGeminiKey
@@ -309,28 +359,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       DropdownButton<String>(
                         value: _aiModel,
                         underline: const SizedBox(),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'gemini-1.5-flash',
-                            child: Text('gemini-1.5-flash'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'gemini-1.5-flash-8b',
-                            child: Text('gemini-1.5-flash-8b'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'gemini-1.5-pro',
-                            child: Text('gemini-1.5-pro'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'gemini-2.0-flash',
-                            child: Text('gemini-2.0-flash'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'gemini-pro',
-                            child: Text('gemini-pro (legacy)'),
-                          ),
-                        ],
+                        items: (_aiProvider == AiProvider.groq
+                                ? AiReplyService.groqModels
+                                : [
+                                    'gemini-1.5-flash',
+                                    'gemini-1.5-flash-8b',
+                                    'gemini-1.5-pro',
+                                    'gemini-2.0-flash',
+                                    'gemini-pro',
+                                  ])
+                            .map((m) => DropdownMenuItem(
+                                  value: m,
+                                  child: Text(m,
+                                      style: const TextStyle(fontSize: 13)),
+                                ))
+                            .toList(),
                         onChanged: (v) {
                           if (v != null) setState(() => _aiModel = v);
                         },
@@ -369,17 +412,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: _listingModels
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.list_outlined),
-                          label: const Text('List Models'),
-                          onPressed: _listingModels ? null : _listModels,
+                      if (_aiProvider == AiProvider.gemini)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: _listingModels
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.list_outlined),
+                            label: const Text('List Models'),
+                            onPressed: _listingModels ? null : _listModels,
+                          ),
                         ),
-                      ),
+                      if (_aiProvider == AiProvider.gemini)
+                        const SizedBox(width: 8),
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(

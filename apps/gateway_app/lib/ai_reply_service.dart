@@ -10,42 +10,83 @@ class AiReplyException implements Exception {
   String toString() => message;
 }
 
+enum AiProvider { gemini, groq }
+
+extension AiProviderLabel on AiProvider {
+  String get label => switch (this) {
+        AiProvider.gemini => 'Google Gemini',
+        AiProvider.groq => 'Groq (Llama)',
+      };
+
+  static AiProvider fromString(String? s) => switch (s) {
+        'groq' => AiProvider.groq,
+        _ => AiProvider.gemini,
+      };
+
+  String get value => name; // 'gemini' or 'groq'
+}
+
 class AiReplyService {
-  static const defaultModel = 'gemini-1.5-flash';
-  static const _base =
+  // ── Gemini defaults ──────────────────────────────────────────────────
+  static const geminiDefaultModel = 'gemini-1.5-flash';
+  static const _geminiBase =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
+  // ── Groq defaults ────────────────────────────────────────────────────
+  static const groqDefaultModel = 'llama-3.1-8b-instant';
+  static const _groqEndpoint =
+      'https://api.groq.com/openai/v1/chat/completions';
+
+  static const groqModels = [
+    'llama-3.1-8b-instant',
+    'llama-3.3-70b-versatile',
+    'llama3-8b-8192',
+    'mixtral-8x7b-32768',
+    'gemma2-9b-it',
+  ];
+
+  final AiProvider provider;
   final String apiKey;
   final String model;
   final String systemPrompt;
 
   const AiReplyService({
+    required this.provider,
     required this.apiKey,
-    this.model = defaultModel,
+    required this.model,
     required this.systemPrompt,
   });
 
-  String get _endpoint => '$_base/$model:generateContent';
+  // ── Public API ───────────────────────────────────────────────────────
 
-  /// Lists models available for this API key.
-  static Future<List<String>> listModels(String apiKey) async {
+  Future<String?> reply({
+    required String fromNumber,
+    required String message,
+  }) async {
+    if (apiKey.isEmpty) throw AiReplyException('API key is empty.');
+    return switch (provider) {
+      AiProvider.gemini => _geminiReply(fromNumber, message),
+      AiProvider.groq => _groqReply(fromNumber, message),
+    };
+  }
+
+  /// Lists models available for the given Gemini API key.
+  static Future<List<String>> listGeminiModels(String apiKey) async {
     final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey&pageSize=50');
+        '$_geminiBase?key=$apiKey&pageSize=50');
     try {
-      final res =
-          await http.get(uri).timeout(const Duration(seconds: 15));
+      final res = await http.get(uri).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
-        final j = jsonDecode(res.body) as Map<String, dynamic>;
-        final msg = j['error']?['message'] as String? ?? 'HTTP ${res.statusCode}';
+        final msg = _extractError(res.body) ?? 'HTTP ${res.statusCode}';
         throw AiReplyException(msg);
       }
       final j = jsonDecode(res.body) as Map<String, dynamic>;
-      final models = (j['models'] as List?)
-              ?.map((m) => (m['name'] as String?)?.replaceFirst('models/', '') ?? '')
+      return (j['models'] as List?)
+              ?.map((m) =>
+                  (m['name'] as String?)?.replaceFirst('models/', '') ?? '')
               .where((n) => n.isNotEmpty)
               .toList() ??
           [];
-      return models;
     } on AiReplyException {
       rethrow;
     } catch (e) {
@@ -53,29 +94,22 @@ class AiReplyService {
     }
   }
 
-  /// Returns AI-generated reply text, or throws a descriptive [AiReplyException].
-  Future<String?> reply({
-    required String fromNumber,
-    required String message,
-  }) async {
-    if (apiKey.isEmpty) throw AiReplyException('API key is empty.');
+  // ── Gemini ───────────────────────────────────────────────────────────
 
-    final prompt = systemPrompt.isNotEmpty
-        ? systemPrompt
-        : 'You are a helpful SMS assistant. Reply concisely in the same language as the incoming message.';
-
+  Future<String?> _geminiReply(String fromNumber, String message) async {
+    final prompt = _defaultPrompt;
     final body = jsonEncode({
       'systemInstruction': {
         'parts': [
-          {'text': prompt},
+          {'text': prompt}
         ],
       },
       'contents': [
         {
           'parts': [
-            {'text': 'SMS from $fromNumber:\n$message'},
+            {'text': 'SMS from $fromNumber:\n$message'}
           ],
-        },
+        }
       ],
       'generationConfig': {
         'maxOutputTokens': 160,
@@ -83,37 +117,96 @@ class AiReplyService {
       },
     });
 
+    final effectiveModel =
+        model.isNotEmpty ? model : geminiDefaultModel;
+
     try {
       final res = await http
           .post(
-            Uri.parse('$_endpoint?key=$apiKey'),
+            Uri.parse('$_geminiBase/$effectiveModel:generateContent?key=$apiKey'),
             headers: {'Content-Type': 'application/json'},
             body: body,
           )
           .timeout(const Duration(seconds: 20));
 
-      if (res.statusCode != 200) {
-        String detail = 'HTTP ${res.statusCode}';
-        try {
-          final j = jsonDecode(res.body) as Map<String, dynamic>;
-          final msg = j['error']?['message'] as String?;
-          if (msg != null) detail += ': $msg';
-        } catch (_) {}
-        throw AiReplyException(detail);
-      }
+      _checkStatus(res);
 
       final j = jsonDecode(res.body) as Map<String, dynamic>;
-      final text = (j['candidates'] as List?)
+      return (j['candidates'] as List?)
           ?.firstOrNull
           ?['content']?['parts']
           ?.firstOrNull
           ?['text'] as String?;
-
-      return text?.trim();
     } on AiReplyException {
       rethrow;
     } catch (e) {
       throw AiReplyException('$e');
+    }
+  }
+
+  // ── Groq (OpenAI-compatible) ─────────────────────────────────────────
+
+  Future<String?> _groqReply(String fromNumber, String message) async {
+    final effectiveModel =
+        model.isNotEmpty ? model : groqDefaultModel;
+
+    final body = jsonEncode({
+      'model': effectiveModel,
+      'messages': [
+        {'role': 'system', 'content': _defaultPrompt},
+        {
+          'role': 'user',
+          'content': 'SMS from $fromNumber:\n$message',
+        },
+      ],
+      'max_tokens': 160,
+      'temperature': 0.7,
+    });
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse(_groqEndpoint),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $apiKey',
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 20));
+
+      _checkStatus(res);
+
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      return (j['choices'] as List?)
+          ?.firstOrNull
+          ?['message']?['content'] as String?;
+    } on AiReplyException {
+      rethrow;
+    } catch (e) {
+      throw AiReplyException('$e');
+    }
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────
+
+  String get _defaultPrompt => systemPrompt.isNotEmpty
+      ? systemPrompt
+      : 'You are a helpful SMS assistant. Reply concisely in the same language as the incoming message.';
+
+  static void _checkStatus(http.Response res) {
+    if (res.statusCode == 200) return;
+    final msg = _extractError(res.body) ?? 'HTTP ${res.statusCode}';
+    throw AiReplyException(msg);
+  }
+
+  static String? _extractError(String body) {
+    try {
+      final j = jsonDecode(body) as Map<String, dynamic>;
+      return (j['error']?['message'] as String?) ??
+          (j['error'] as String?);
+    } catch (_) {
+      return null;
     }
   }
 }

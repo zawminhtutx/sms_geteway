@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
+
+import 'ai_reply_service.dart' show AiProvider, AiProviderLabel;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +24,7 @@ class SettingsService extends ChangeNotifier {
   bool _aiAutoReplyEnabled = false;
   String _aiSystemPrompt = '';
   String _aiModel = 'gemini-1.5-flash';
+  AiProvider _aiProvider = AiProvider.gemini;
 
   String get apiKey => _apiKey;
   int get port => _port;
@@ -32,6 +35,7 @@ class SettingsService extends ChangeNotifier {
   bool get aiAutoReplyEnabled => _aiAutoReplyEnabled;
   String get aiSystemPrompt => _aiSystemPrompt;
   String get aiModel => _aiModel;
+  AiProvider get aiProvider => _aiProvider;
 
   Future<void> load() async {
     try {
@@ -56,6 +60,7 @@ class SettingsService extends ChangeNotifier {
         _aiModel = (j['aiModel'] as String?)?.trim().isNotEmpty == true
             ? j['aiModel'] as String
             : 'gemini-1.5-flash';
+        _aiProvider = AiProviderLabel.fromString(j['aiProvider'] as String?);
       }
     } catch (e) {
       debugPrint('[SettingsService] load error: $e');
@@ -78,6 +83,7 @@ class SettingsService extends ChangeNotifier {
     bool? aiAutoReplyEnabled,
     String? aiSystemPrompt,
     String? aiModel,
+    AiProvider? aiProvider,
   }) async {
     bool changed = false;
     if (apiKey != null && apiKey != _apiKey) {
@@ -117,6 +123,10 @@ class SettingsService extends ChangeNotifier {
       _aiModel = aiModel;
       changed = true;
     }
+    if (aiProvider != null && aiProvider != _aiProvider) {
+      _aiProvider = aiProvider;
+      changed = true;
+    }
     if (changed) {
       await _persist();
       notifyListeners();
@@ -141,6 +151,7 @@ class SettingsService extends ChangeNotifier {
         'aiAutoReplyEnabled': _aiAutoReplyEnabled,
         'aiSystemPrompt': _aiSystemPrompt,
         'aiModel': _aiModel,
+        'aiProvider': _aiProvider.value,
       }));
     } catch (e) {
       debugPrint('[SettingsService] persist error: $e');
