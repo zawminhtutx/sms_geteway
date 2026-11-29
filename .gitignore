@@ -14,6 +14,9 @@ build/
 *.jks
 *.keystore
 
+# Sensitive info files
+KEYSTORE_INFO.txt
+
 # OS
 Thumbs.db
 .DS_Store
