@@ -3,8 +3,15 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+class AiReplyException implements Exception {
+  final String message;
+  const AiReplyException(this.message);
+  @override
+  String toString() => message;
+}
+
 class AiReplyService {
-  static const _model = 'gemini-2.0-flash';
+  static const _model = 'gemini-1.5-flash';
   static const _endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent';
 
@@ -16,19 +23,19 @@ class AiReplyService {
     required this.systemPrompt,
   });
 
-  /// Returns AI-generated reply text, or null on failure.
+  /// Returns AI-generated reply text, or throws a descriptive [AiReplyException].
   Future<String?> reply({
     required String fromNumber,
     required String message,
   }) async {
-    if (apiKey.isEmpty) return null;
+    if (apiKey.isEmpty) throw AiReplyException('API key is empty.');
 
     final prompt = systemPrompt.isNotEmpty
         ? systemPrompt
         : 'You are a helpful SMS assistant. Reply concisely in the same language as the incoming message.';
 
     final body = jsonEncode({
-      'system_instruction': {
+      'systemInstruction': {
         'parts': [
           {'text': prompt},
         ],
@@ -56,8 +63,13 @@ class AiReplyService {
           .timeout(const Duration(seconds: 20));
 
       if (res.statusCode != 200) {
-        debugPrint('[AiReplyService] HTTP ${res.statusCode}: ${res.body}');
-        return null;
+        String detail = 'HTTP ${res.statusCode}';
+        try {
+          final j = jsonDecode(res.body) as Map<String, dynamic>;
+          final msg = j['error']?['message'] as String?;
+          if (msg != null) detail += ': $msg';
+        } catch (_) {}
+        throw AiReplyException(detail);
       }
 
       final j = jsonDecode(res.body) as Map<String, dynamic>;
@@ -68,9 +80,10 @@ class AiReplyService {
           ?['text'] as String?;
 
       return text?.trim();
+    } on AiReplyException {
+      rethrow;
     } catch (e) {
-      debugPrint('[AiReplyService] error: $e');
-      return null;
+      throw AiReplyException('$e');
     }
   }
 }

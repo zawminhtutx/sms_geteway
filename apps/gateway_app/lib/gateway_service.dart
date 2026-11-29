@@ -198,7 +198,7 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
       ));
       notifyListeners();
     }).catchError((Object e) {
-      debugPrint('[GatewayService] AI reply error: $e');
+      debugPrint('[GatewayService] AI reply failed: $e');
     });
   }
 

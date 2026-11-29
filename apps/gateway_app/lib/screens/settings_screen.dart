@@ -102,17 +102,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       apiKey: key,
       systemPrompt: _systemPromptCtrl.text.trim(),
     );
-    final reply = await ai.reply(
-      fromNumber: '+959000000',
-      message: 'Hello, this is a test message.',
-    );
+    String snackText;
+    try {
+      final reply = await ai.reply(
+        fromNumber: '+959000000',
+        message: 'Hello, this is a test message.',
+      );
+      snackText = reply != null && reply.isNotEmpty
+          ? '✓ AI replied: $reply'
+          : '⚠ Empty response — try again.';
+    } on AiReplyException catch (e) {
+      snackText = '✗ $e';
+    } catch (e) {
+      snackText = '✗ $e';
+    }
     if (!mounted) return;
     setState(() => _testingAi = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(reply != null
-          ? 'AI replied: $reply'
-          : 'Test failed — check API key or internet connection.'),
-      duration: const Duration(seconds: 6),
+      content: Text(snackText),
+      duration: const Duration(seconds: 8),
     ));
   }
 
