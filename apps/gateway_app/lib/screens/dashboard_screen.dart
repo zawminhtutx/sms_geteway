@@ -4,10 +4,16 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sms_gateway_protocol/sms_gateway_protocol.dart';
 
 import '../gateway_service.dart';
+import '../settings_service.dart';
 
 class DashboardScreen extends StatelessWidget {
   final GatewayService service;
-  const DashboardScreen({super.key, required this.service});
+  final SettingsService settings;
+  const DashboardScreen({
+    super.key,
+    required this.service,
+    required this.settings,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,19 +35,72 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _StatusCard(service: service),
-          const SizedBox(height: 16),
-          if (service.serverRunning && service.ip != null) ...[
-            _QrCard(service: service),
+      body: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _StatusCard(service: service),
             const SizedBox(height: 16),
+            _AiReplyCard(settings: settings),
+            const SizedBox(height: 16),
+            if (service.serverRunning && service.ip != null) ...[
+              _QrCard(service: service),
+              const SizedBox(height: 16),
+            ],
+            _SimsCard(sims: service.sims),
+            const SizedBox(height: 16),
+            _ActionsCard(service: service),
           ],
-          _SimsCard(sims: service.sims),
-          const SizedBox(height: 16),
-          _ActionsCard(service: service),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AiReplyCard extends StatelessWidget {
+  final SettingsService settings;
+  const _AiReplyCard({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final enabled = settings.aiAutoReplyEnabled;
+    final hasKey = settings.geminiApiKey.isNotEmpty;
+
+    return Card(
+      color: enabled && hasKey
+          ? Colors.green.withValues(alpha: 0.08)
+          : null,
+      child: SwitchListTile(
+        secondary: CircleAvatar(
+          backgroundColor: enabled && hasKey
+              ? Colors.green.withValues(alpha: 0.15)
+              : cs.surfaceContainerHighest,
+          child: Icon(
+            Icons.smart_toy_outlined,
+            color: enabled && hasKey ? Colors.green : cs.onSurfaceVariant,
+          ),
+        ),
+        title: const Text(
+          'AI Auto-Reply',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          !hasKey
+              ? 'Set Gemini API Key in Settings first'
+              : enabled
+                  ? 'Gemini replies to every incoming SMS'
+                  : 'Tap to enable auto-reply',
+          style: TextStyle(
+            color: !hasKey ? cs.error : null,
+            fontSize: 12,
+          ),
+        ),
+        value: enabled,
+        onChanged: hasKey
+            ? (v) => settings.update(aiAutoReplyEnabled: v)
+            : null,
       ),
     );
   }
