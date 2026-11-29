@@ -27,6 +27,32 @@ class AiReplyService {
 
   String get _endpoint => '$_base/$model:generateContent';
 
+  /// Lists models available for this API key.
+  static Future<List<String>> listModels(String apiKey) async {
+    final uri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey&pageSize=50');
+    try {
+      final res =
+          await http.get(uri).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) {
+        final j = jsonDecode(res.body) as Map<String, dynamic>;
+        final msg = j['error']?['message'] as String? ?? 'HTTP ${res.statusCode}';
+        throw AiReplyException(msg);
+      }
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      final models = (j['models'] as List?)
+              ?.map((m) => (m['name'] as String?)?.replaceFirst('models/', '') ?? '')
+              .where((n) => n.isNotEmpty)
+              .toList() ??
+          [];
+      return models;
+    } on AiReplyException {
+      rethrow;
+    } catch (e) {
+      throw AiReplyException('$e');
+    }
+  }
+
   /// Returns AI-generated reply text, or throws a descriptive [AiReplyException].
   Future<String?> reply({
     required String fromNumber,

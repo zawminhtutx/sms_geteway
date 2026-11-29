@@ -31,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _obscureKey = true;
   bool _obscureGeminiKey = true;
   bool _testingAi = false;
+  bool _listingModels = false;
 
   @override
   void initState() {
@@ -89,6 +90,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Settings saved.')),
       );
+    }
+  }
+
+  Future<void> _listModels() async {
+    final key = _geminiKeyCtrl.text.trim();
+    if (key.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a Gemini API Key first.')),
+      );
+      return;
+    }
+    setState(() => _listingModels = true);
+    try {
+      final models = await AiReplyService.listModels(key);
+      if (!mounted) return;
+      // show bottom sheet with model list
+      showModalBottomSheet(
+        context: context,
+        builder: (_) => _ModelListSheet(
+          models: models,
+          selected: _aiModel,
+          onSelect: (m) {
+            setState(() => _aiModel = m);
+            Navigator.pop(context);
+          },
+        ),
+      );
+    } on AiReplyException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('✗ $e'), duration: const Duration(seconds: 8)),
+      );
+    } finally {
+      if (mounted) setState(() => _listingModels = false);
     }
   }
 
@@ -336,14 +371,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
+                          icon: _listingModels
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.list_outlined),
+                          label: const Text('List Models'),
+                          onPressed: _listingModels ? null : _listModels,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
                           icon: _testingAi
                               ? const SizedBox.square(
                                   dimension: 16,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
-                                )
+                                  child: CircularProgressIndicator(strokeWidth: 2))
                               : const Icon(Icons.smart_toy_outlined),
-                          label: const Text('Test AI Reply'),
+                          label: const Text('Test Reply'),
                           onPressed: _testingAi ? null : _testAiReply,
                         ),
                       ),
@@ -379,6 +424,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ModelListSheet extends StatelessWidget {
+  final List<String> models;
+  final String selected;
+  final ValueChanged<String> onSelect;
+  const _ModelListSheet({
+    required this.models,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 10),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: Theme.of(context)
+                .colorScheme
+                .onSurfaceVariant
+                .withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            children: [
+              Text('Available Models',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const Spacer(),
+              Text('${models.length} models',
+                  style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Flexible(
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: models.length,
+            itemBuilder: (context, i) {
+              final m = models[i];
+              return ListTile(
+                title: Text(m, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
+                trailing: m == selected
+                    ? Icon(Icons.check,
+                        color: Theme.of(context).colorScheme.primary)
+                    : null,
+                onTap: () => onSelect(m),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 }
