@@ -1,0 +1,40 @@
+name: gateway_app
+description: Local Wi-Fi SMS Gateway - Android gateway server app
+publish_to: none
+version: 1.0.0+1
+# version format: major.minor.patch+buildCode
+# versionName shown to users: 1.0.0
+# versionCode (Android): 1 — increment +N for each release
+
+environment:
+  sdk: ^3.12.0-295.0.dev
+
+resolution: workspace
+
+dependencies:
+  crypto: ^3.0.8
+  flutter:
+    sdk: flutter
+  flutter_foreground_task: ^10.0.0
+  http: ^1.6.0
+  intl: ^0.20.3
+  network_info_plus: ^8.2.2
+  nsd: ^5.0.1
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  permission_handler: ^12.0.3
+  qr_flutter: ^4.1.0
+  shelf: ^1.4.3
+  shelf_router: ^1.1.5
+  sms_gateway_protocol: ^1.0.0
+  sqflite: ^2.4.2+1
+  uuid: ^4.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  pigeon: ^27.3.0
+
+flutter:
+  uses-material-design: true

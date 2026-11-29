@@ -1,0 +1,192 @@
+import 'package:flutter/material.dart';
+import 'package:sms_gateway_protocol/sms_gateway_protocol.dart';
+
+import '../gateway_service.dart';
+import '../settings_service.dart';
+
+class SettingsScreen extends StatefulWidget {
+  final SettingsService settings;
+  final GatewayService gateway;
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    required this.gateway,
+  });
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final TextEditingController _apiKeyCtrl;
+  late final TextEditingController _portCtrl;
+  late final TextEditingController _webhookCtrl;
+  late bool _autoStart;
+  bool _saving = false;
+  bool _obscureKey = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.settings;
+    _apiKeyCtrl = TextEditingController(text: s.apiKey);
+    _portCtrl = TextEditingController(text: s.port.toString());
+    _webhookCtrl = TextEditingController(text: s.webhookUrl);
+    _autoStart = s.autoStartOnBoot;
+  }
+
+  @override
+  void dispose() {
+    _apiKeyCtrl.dispose();
+    _portCtrl.dispose();
+    _webhookCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final port = int.tryParse(_portCtrl.text.trim());
+    if (port == null || port < 1024 || port > 65535) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Port must be between 1024 and 65535.'),
+      ));
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    final portChanged = port != widget.settings.port;
+
+    await widget.settings.update(
+      apiKey: _apiKeyCtrl.text.trim(),
+      port: port,
+      webhookUrl: _webhookCtrl.text.trim(),
+      autoStartOnBoot: _autoStart,
+    );
+
+    if (portChanged && widget.gateway.serverRunning) {
+      await widget.gateway.restartServer();
+    }
+
+    if (mounted) {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Settings saved.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _SectionLabel('HTTP Server'),
+          Card(
+            child: Column(
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: TextFormField(
+                    controller: _portCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Port',
+                      hintText: '${ApiPaths.defaultPort}',
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: TextFormField(
+                    controller: _apiKeyCtrl,
+                    obscureText: _obscureKey,
+                    decoration: InputDecoration(
+                      labelText: 'API Key',
+                      hintText: 'Leave blank to allow all requests',
+                      border: InputBorder.none,
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscureKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined),
+                        onPressed: () =>
+                            setState(() => _obscureKey = !_obscureKey),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel('Inbound Webhook'),
+          Card(
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: TextFormField(
+                controller: _webhookCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Webhook URL',
+                  hintText: 'https://your-server.com/webhook',
+                  border: InputBorder.none,
+                  helperText:
+                      'POST to this URL when an SMS is received. Leave blank to disable.',
+                  helperMaxLines: 2,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel('Startup'),
+          Card(
+            child: SwitchListTile(
+              title: const Text('Start on Boot'),
+              subtitle: const Text(
+                  'Automatically restart the gateway after device reboot.'),
+              value: _autoStart,
+              onChanged: (v) => setState(() => _autoStart = v),
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save Settings'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+      ),
+    );
+  }
+}

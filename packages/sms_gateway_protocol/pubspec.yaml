@@ -1,0 +1,15 @@
+name: sms_gateway_protocol
+description: Shared DTOs and JSON contract between the SMS gateway server and its clients.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0-295.0.dev
+
+resolution: workspace
+
+dependencies:
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

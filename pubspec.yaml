@@ -1,0 +1,11 @@
+name: local_sms_gateway_workspace
+description: Local Wi-Fi SMS Gateway - monorepo root (pub workspace)
+publish_to: none
+
+environment:
+  sdk: ^3.12.0-295.0.dev
+
+workspace:
+  - apps/gateway_app
+  - packages/sms_gateway_protocol
+  - packages/sms_gateway_sdk
