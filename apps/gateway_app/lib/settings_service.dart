@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
-
-import 'ai_reply_service.dart' show AiProvider, AiProviderLabel;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -20,22 +18,12 @@ class SettingsService extends ChangeNotifier {
   String _webhookUrl = '';
   bool _autoStartOnBoot = false;
   ThemeMode _themeMode = ThemeMode.system;
-  String _geminiApiKey = '';
-  bool _aiAutoReplyEnabled = false;
-  String _aiSystemPrompt = '';
-  String _aiModel = 'gemini-1.5-flash';
-  AiProvider _aiProvider = AiProvider.gemini;
 
   String get apiKey => _apiKey;
   int get port => _port;
   String get webhookUrl => _webhookUrl;
   bool get autoStartOnBoot => _autoStartOnBoot;
   ThemeMode get themeMode => _themeMode;
-  String get geminiApiKey => _geminiApiKey;
-  bool get aiAutoReplyEnabled => _aiAutoReplyEnabled;
-  String get aiSystemPrompt => _aiSystemPrompt;
-  String get aiModel => _aiModel;
-  AiProvider get aiProvider => _aiProvider;
 
   Future<void> load() async {
     try {
@@ -54,18 +42,10 @@ class SettingsService extends ChangeNotifier {
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         };
-        _geminiApiKey = j['geminiApiKey'] as String? ?? '';
-        _aiAutoReplyEnabled = j['aiAutoReplyEnabled'] as bool? ?? false;
-        _aiSystemPrompt = j['aiSystemPrompt'] as String? ?? '';
-        _aiModel = (j['aiModel'] as String?)?.trim().isNotEmpty == true
-            ? j['aiModel'] as String
-            : 'gemini-1.5-flash';
-        _aiProvider = AiProviderLabel.fromString(j['aiProvider'] as String?);
       }
     } catch (e) {
       debugPrint('[SettingsService] load error: $e');
     }
-    // Sync auto-start from native SharedPreferences (source of truth for boot)
     try {
       final native =
           await _channel.invokeMethod<bool>('getAutoStartOnBoot');
@@ -79,11 +59,6 @@ class SettingsService extends ChangeNotifier {
     String? webhookUrl,
     bool? autoStartOnBoot,
     ThemeMode? themeMode,
-    String? geminiApiKey,
-    bool? aiAutoReplyEnabled,
-    String? aiSystemPrompt,
-    String? aiModel,
-    AiProvider? aiProvider,
   }) async {
     bool changed = false;
     if (apiKey != null && apiKey != _apiKey) {
@@ -107,26 +82,6 @@ class SettingsService extends ChangeNotifier {
       _themeMode = themeMode;
       changed = true;
     }
-    if (geminiApiKey != null && geminiApiKey != _geminiApiKey) {
-      _geminiApiKey = geminiApiKey;
-      changed = true;
-    }
-    if (aiAutoReplyEnabled != null && aiAutoReplyEnabled != _aiAutoReplyEnabled) {
-      _aiAutoReplyEnabled = aiAutoReplyEnabled;
-      changed = true;
-    }
-    if (aiSystemPrompt != null && aiSystemPrompt != _aiSystemPrompt) {
-      _aiSystemPrompt = aiSystemPrompt;
-      changed = true;
-    }
-    if (aiModel != null && aiModel.isNotEmpty && aiModel != _aiModel) {
-      _aiModel = aiModel;
-      changed = true;
-    }
-    if (aiProvider != null && aiProvider != _aiProvider) {
-      _aiProvider = aiProvider;
-      changed = true;
-    }
     if (changed) {
       await _persist();
       notifyListeners();
@@ -147,11 +102,6 @@ class SettingsService extends ChangeNotifier {
           ThemeMode.dark => 'dark',
           _ => 'system',
         },
-        'geminiApiKey': _geminiApiKey,
-        'aiAutoReplyEnabled': _aiAutoReplyEnabled,
-        'aiSystemPrompt': _aiSystemPrompt,
-        'aiModel': _aiModel,
-        'aiProvider': _aiProvider.value,
       }));
     } catch (e) {
       debugPrint('[SettingsService] persist error: $e');

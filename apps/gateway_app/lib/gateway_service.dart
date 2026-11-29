@@ -15,7 +15,6 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:sms_gateway_protocol/sms_gateway_protocol.dart';
 import 'package:uuid/uuid.dart';
 
-import 'ai_reply_service.dart';
 import 'db_service.dart';
 import 'platform/sms_api.g.dart' as p;
 import 'settings_service.dart';
@@ -159,8 +158,6 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
           subscriptionId: sms.subscriptionId,
         );
         _sendWebhook(dto);
-        _sendAiReply(sms.fromAddress, sms.body,
-            subscriptionId: sms.subscriptionId);
       }
 
       if (inbound.isNotEmpty || parts.isNotEmpty) {
@@ -169,39 +166,6 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
     } catch (e) {
       debugPrint('[GatewayService] drainEvents error: $e');
     }
-  }
-
-  void _sendAiReply(String from, String body, {required int subscriptionId}) {
-    if (!_settings.aiAutoReplyEnabled) return;
-    if (_settings.geminiApiKey.isEmpty) return;
-
-    final ai = AiReplyService(
-      provider: _settings.aiProvider,
-      apiKey: _settings.geminiApiKey,
-      model: _settings.aiModel,
-      systemPrompt: _settings.aiSystemPrompt,
-    );
-
-    ai.reply(fromNumber: from, message: body).then((reply) async {
-      if (reply == null || reply.isEmpty) return;
-      final messageId = _uuid.v4();
-      await _db.insertOutbound(
-        id: messageId,
-        address: from,
-        body: reply,
-        subscriptionId: subscriptionId >= 0 ? subscriptionId : null,
-        partCount: 1,
-      );
-      await _smsApi.sendSms(p.SendSmsRequest(
-        messageId: messageId,
-        address: from,
-        body: reply,
-        subscriptionId: subscriptionId >= 0 ? subscriptionId : null,
-      ));
-      notifyListeners();
-    }).catchError((Object e) {
-      debugPrint('[GatewayService] AI reply failed: $e');
-    });
   }
 
   void _sendWebhook(InboundSmsDto dto) {

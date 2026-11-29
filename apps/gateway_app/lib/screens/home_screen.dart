@@ -51,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: _tab,
         children: [
-          DashboardScreen(service: widget.service, settings: widget.settings),
+          DashboardScreen(service: widget.service),
           ActivityScreen(service: widget.service),
           InboxScreen(service: widget.service),
           const PermissionScreen(),
