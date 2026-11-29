@@ -21,6 +21,7 @@ class SettingsService extends ChangeNotifier {
   String _geminiApiKey = '';
   bool _aiAutoReplyEnabled = false;
   String _aiSystemPrompt = '';
+  String _aiModel = 'gemini-1.5-flash';
 
   String get apiKey => _apiKey;
   int get port => _port;
@@ -30,6 +31,7 @@ class SettingsService extends ChangeNotifier {
   String get geminiApiKey => _geminiApiKey;
   bool get aiAutoReplyEnabled => _aiAutoReplyEnabled;
   String get aiSystemPrompt => _aiSystemPrompt;
+  String get aiModel => _aiModel;
 
   Future<void> load() async {
     try {
@@ -51,6 +53,9 @@ class SettingsService extends ChangeNotifier {
         _geminiApiKey = j['geminiApiKey'] as String? ?? '';
         _aiAutoReplyEnabled = j['aiAutoReplyEnabled'] as bool? ?? false;
         _aiSystemPrompt = j['aiSystemPrompt'] as String? ?? '';
+        _aiModel = (j['aiModel'] as String?)?.trim().isNotEmpty == true
+            ? j['aiModel'] as String
+            : 'gemini-1.5-flash';
       }
     } catch (e) {
       debugPrint('[SettingsService] load error: $e');
@@ -72,6 +77,7 @@ class SettingsService extends ChangeNotifier {
     String? geminiApiKey,
     bool? aiAutoReplyEnabled,
     String? aiSystemPrompt,
+    String? aiModel,
   }) async {
     bool changed = false;
     if (apiKey != null && apiKey != _apiKey) {
@@ -107,6 +113,10 @@ class SettingsService extends ChangeNotifier {
       _aiSystemPrompt = aiSystemPrompt;
       changed = true;
     }
+    if (aiModel != null && aiModel.isNotEmpty && aiModel != _aiModel) {
+      _aiModel = aiModel;
+      changed = true;
+    }
     if (changed) {
       await _persist();
       notifyListeners();
@@ -130,6 +140,7 @@ class SettingsService extends ChangeNotifier {
         'geminiApiKey': _geminiApiKey,
         'aiAutoReplyEnabled': _aiAutoReplyEnabled,
         'aiSystemPrompt': _aiSystemPrompt,
+        'aiModel': _aiModel,
       }));
     } catch (e) {
       debugPrint('[SettingsService] persist error: $e');

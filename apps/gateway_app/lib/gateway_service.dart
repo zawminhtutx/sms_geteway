@@ -177,6 +177,7 @@ class GatewayService extends ChangeNotifier implements p.SmsFlutterApi {
 
     final ai = AiReplyService(
       apiKey: _settings.geminiApiKey,
+      model: _settings.aiModel,
       systemPrompt: _settings.aiSystemPrompt,
     );
 

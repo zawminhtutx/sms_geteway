@@ -11,17 +11,21 @@ class AiReplyException implements Exception {
 }
 
 class AiReplyService {
-  static const _model = 'gemini-1.5-flash';
-  static const _endpoint =
-      'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent';
+  static const defaultModel = 'gemini-1.5-flash';
+  static const _base =
+      'https://generativelanguage.googleapis.com/v1beta/models';
 
   final String apiKey;
+  final String model;
   final String systemPrompt;
 
   const AiReplyService({
     required this.apiKey,
+    this.model = defaultModel,
     required this.systemPrompt,
   });
+
+  String get _endpoint => '$_base/$model:generateContent';
 
   /// Returns AI-generated reply text, or throws a descriptive [AiReplyException].
   Future<String?> reply({

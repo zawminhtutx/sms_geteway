@@ -24,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _webhookCtrl;
   late final TextEditingController _geminiKeyCtrl;
   late final TextEditingController _systemPromptCtrl;
+  late String _aiModel;
   late bool _autoStart;
   late bool _aiAutoReply;
   bool _saving = false;
@@ -42,6 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _systemPromptCtrl = TextEditingController(text: s.aiSystemPrompt);
     _autoStart = s.autoStartOnBoot;
     _aiAutoReply = s.aiAutoReplyEnabled;
+    _aiModel = s.aiModel;
   }
 
   @override
@@ -75,6 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       geminiApiKey: _geminiKeyCtrl.text.trim(),
       aiAutoReplyEnabled: _aiAutoReply,
       aiSystemPrompt: _systemPromptCtrl.text.trim(),
+      aiModel: _aiModel,
     );
 
     if (portChanged && widget.gateway.serverRunning) {
@@ -100,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _testingAi = true);
     final ai = AiReplyService(
       apiKey: key,
+      model: _aiModel,
       systemPrompt: _systemPromptCtrl.text.trim(),
     );
     String snackText;
@@ -253,6 +257,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             () => _obscureGeminiKey = !_obscureGeminiKey),
                       ),
                     ),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Model',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      DropdownButton<String>(
+                        value: _aiModel,
+                        underline: const SizedBox(),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'gemini-1.5-flash',
+                            child: Text('gemini-1.5-flash'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'gemini-1.5-flash-8b',
+                            child: Text('gemini-1.5-flash-8b'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'gemini-1.5-pro',
+                            child: Text('gemini-1.5-pro'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'gemini-2.0-flash',
+                            child: Text('gemini-2.0-flash'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'gemini-pro',
+                            child: Text('gemini-pro (legacy)'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _aiModel = v);
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const Divider(height: 1, indent: 16),
